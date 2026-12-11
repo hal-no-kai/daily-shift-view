@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shift Board</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --new-badge: #e11d48;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    .brand-area {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .status-text {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, select, input {
+      font-family: inherit;
+      font-size: 0.85rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover, select:hover {
+      border-color: #cbd5e1;
+      background: var(--surface-subtle);
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button.active-toggle {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .settings-panel {
+      max-width: 1440px;
+      margin: 10px auto 0;
+      padding: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: none;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+
+    .settings-panel.open {
+      display: flex;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1 1 240px;
+    }
+
+    .field-group label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .date-filter-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 10px 16px 4px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    .date-chip {
+      flex: 0 0 auto;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .date-chip.active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .error-banner {
+      background: var(--warn-soft);
+      border: 1px solid #fcd34d;
+      color: var(--warn);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+    }
+
+    .error-banner li {
+      margin: 4px 0;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 720px) {
+      .cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1180px) {
+      .cards-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card.stale-card {
+      border-color: #f59e0b;
+    }
+
+    .stale-note {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 0.75rem;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .shop-badge {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .area-tag {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 0.75rem;
+      color: var(--text);
+    }
+
+    .rank-stars {
+      color: #f59e0b;
+      font-size: 0.85rem;
+    }
+
+    .profile-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .thumb {
+      width: 68px;
+      height: 84px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      flex-shrink: 0;
+    }
+
+    body.stealth-mode .thumb,
+    body.stealth-mode .thumb-placeholder {
+      display: none !important;
+    }
+
+    .thumb-placeholder {
+      width: 68px;
+      height: 84px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .name-heading {
+      margin: 0 0 4px;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .profile-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .focus-box {
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.85rem;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .focus-box.working {
+      background: var(--success-soft);
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+
+    .focus-label {
+      font-size: 0.73rem;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .focus-main {
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .schedule-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.8rem;
+    }
+
+    .schedule-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--surface-subtle);
+      gap: 6px;
+    }
+
+    .schedule-item.is-working {
+      background: #f1f5f9;
+      font-weight: 600;
+    }
+
+    .schedule-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .new-badge {
+      background: var(--new-badge);
+      color: #ffffff;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .card-footer {
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+    }
+
+    .ext-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-top">
+      <div class="brand-area">
+        <h1 class="brand-title">Shift Board</h1>
+        <span id="statusText" class="status-text">待機中</span>
+      </div>
+      <div class="controls-row">
+        <button id="refreshBtn" class="primary" type="button">更新</button>
+        <select id="sortSelect" aria-label="並び替え">
+          <option value="rank">並び替え: 推し度順</option>
+          <option value="working">並び替え: 出勤あり優先</option>
+          <option value="shop">並び替え: 店舗名順</option>
+        </select>
+        <button id="stealthBtn" type="button">ステルス: OFF</button>
+        <button id="settingsToggleBtn" type="button">接続設定</button>
+      </div>
+    </div>
+
+    <div id="settingsPanel" class="settings-panel">
+      <div class="field-group">
+        <label for="apiUrlInput">接続先URL（このブラウザにのみ保存）</label>
+        <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="field-group" style="max-width:220px;">
+        <label for="passcodeInput">パスコード（このブラウザにのみ保存）</label>
+        <input id="passcodeInput" type="password" placeholder="合言葉を入力" />
+      </div>
+      <button id="saveConfigBtn" class="primary" type="button">保存して取得</button>
+      <button id="clearConfigBtn" type="button">保存解除</button>
+    </div>
+
+    <div id="dateFilterBar" class="date-filter-bar" role="tablist" aria-label="出勤日指定"></div>
+  </header>
+
+  <main class="container">
+    <div id="errorBanner" class="error-banner" style="display:none;"></div>
+    <div id="cardsGrid" class="cards-grid"></div>
+  </main>
+
+  <script>
+    const CONFIG_KEY = "shift_board_local_config_v1";
+    const PREV_SCHEDULE_KEY = "shift_board_prev_schedule_v1";
+
+    let state = {
+      items: [],
+      errors: [],
+      updatedAt: null,
+      lastSuccessAt: null,
+      fromCache: false,
+      selectedDate: "ALL",
+      sortBy: "rank",
+      stealth: false,
+      newDatesMap: {}
+    };
+
+    const dateFilterBar = document.getElementById("dateFilterBar");
+    const cardsGrid = document.getElementById("cardsGrid");
+    const errorBanner = document.getElementById("errorBanner");
+    const statusText = document.getElementById("statusText");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const sortSelect = document.getElementById("sortSelect");
+    const stealthBtn = document.getElementById("stealthBtn");
+    const settingsToggleBtn = document.getElementById("settingsToggleBtn");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const apiUrlInput = document.getElementById("apiUrlInput");
+    const passcodeInput = document.getElementById("passcodeInput");
+    const saveConfigBtn = document.getElementById("saveConfigBtn");
+    const clearConfigBtn = document.getElementById("clearConfigBtn");
+
+    function loadLocalConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveLocalConfig(url, passcode) {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify({
+        apiUrl: String(url || "").trim(),
+        passcode: String(passcode || "").trim()
+      }));
+    }
+
+    function clearLocalConfig() {
+      localStorage.removeItem(CONFIG_KEY);
+    }
+
+    function formatMd(dateObj) {
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${m}/${d}`;
+    }
+
+    function formatShortTime(isoStr) {
+      if (!isoStr) return "-";
+      const dt = new Date(isoStr);
+      if (isNaN(dt.getTime())) return isoStr;
+      const hh = String(dt.getHours()).padStart(2, "0");
+      const mm = String(dt.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function getDowLabel(dateObj) {
+      return ["日", "月", "火", "水", "木", "金", "土"][dateObj.getDay()];
+    }
+
+    function buildDateChips() {
+      const today = new Date();
+      const chips = [{ key: "ALL", label: "すべて" }];
+
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(today);
+        dt.setDate(today.getDate() + i);
+        const md = formatMd(dt);
+        const dow = getDowLabel(dt);
+        let prefix = `${md}(${dow})`;
+        if (i === 0) prefix = `本日 ${md}(${dow})`;
+        else if (i === 1) prefix = `明日 ${md}(${dow})`;
+        chips.push({ key: md, label: prefix });
+      }
+
+      dateFilterBar.innerHTML = "";
+      chips.forEach(c => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "date-chip" + (state.selectedDate === c.key ? " active" : "");
+        btn.textContent = c.label;
+        btn.addEventListener("click", () => {
+          state.selectedDate = c.key;
+          buildDateChips();
+          render();
+        });
+        dateFilterBar.appendChild(btn);
+      });
+    }
+
+    function computeNewDates(newItems) {
+      let prevMap = {};
+      try {
+        prevMap = JSON.parse(localStorage.getItem(PREV_SCHEDULE_KEY) || "{}");
+      } catch (_) {}
+
+      const detectedNew = {};
+      const nextSaveMap = {};
+
+      newItems.forEach(item => {
+        if (item.isStale) {
+          detectedNew[item.id] = [];
+          return;
+        }
+        const workingDates = (item.schedule || [])
+          .filter(s => s.status === "working" || s.isWorking)
+          .map(s => s.date);
+        nextSaveMap[item.id] = workingDates;
+
+        const prevDates = prevMap[item.id] || [];
+        detectedNew[item.id] = prevDates.length > 0
+          ? workingDates.filter(d => !prevDates.includes(d))
+          : [];
+      });
+
+      if (Object.keys(nextSaveMap).length > 0) {
+        try {
+          localStorage.setItem(PREV_SCHEDULE_KEY, JSON.stringify(nextSaveMap));
+        } catch (_) {}
+      }
+      return detectedNew;
+    }
+
+    async function fetchFromServer(force = false) {
+      const cfg = loadLocalConfig();
+      if (!cfg.apiUrl) {
+        settingsPanel.classList.add("open");
+        statusText.textContent = "接続設定からURLとパスコードを入力してください";
+        cardsGrid.innerHTML = `<div class="empty-state">上部の「接続設定」から接続先URLとパスコードを設定してください（この端末のブラウザにのみ保存されます）。</div>`;
+        return;
+      }
+
+      refreshBtn.disabled = true;
+      statusText.textContent = force ? "最新情報を取得中..." : "情報を確認中...";
+
+      try {
+        const sep = cfg.apiUrl.indexOf("?") >= 0 ? "&" : "?";
+        const query = `${sep}key=${encodeURIComponent(cfg.passcode || "")}${force ? "&force=1" : ""}`;
+        const res = await fetch(cfg.apiUrl + query, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        if (data.error === "unauthorized") {
+          statusText.textContent = "認証エラー: パスコードを確認してください";
+          cardsGrid.innerHTML = `<div class="empty-state">パスコードが一致しません。「接続設定」から正しいパスコードを入力してください。</div>`;
+          return;
+        }
+
+        state.items = data.items || [];
+        state.errors = data.errors || [];
+        state.updatedAt = data.updatedAt || null;
+        state.lastSuccessAt = data.lastSuccessAt || null;
+        state.fromCache = Boolean(data.fromCache);
+        state.newDatesMap = computeNewDates(state.items);
+
+        statusText.textContent =
+          `実行 ${formatShortTime(state.updatedAt)} / 最終正常取得 ${formatShortTime(state.lastSuccessAt)}` +
+          (state.fromCache ? "（30分キャッシュ利用）" : "（最新取得）");
+        render();
+      } catch (err) {
+        statusText.textContent = "通信エラー: " + err.message;
+        cardsGrid.innerHTML = `<div class="empty-state">データの取得に失敗しました（${escapeHtml(err.message)}）。「更新」をお試しください。</div>`;
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    }
+
+    function getFocusSchedule(item, targetMd) {
+      const todayMd = formatMd(new Date());
+      const checkMd = (targetMd && targetMd !== "ALL") ? targetMd : todayMd;
+      const found = (item.schedule || []).find(s => s.date === checkMd);
+      return {
+        targetMd: checkMd,
+        isSpecificDate: Boolean(targetMd && targetMd !== "ALL"),
+        entry: found || null
+      };
+    }
+
+    function renderErrorBanner() {
+      if (!state.errors || state.errors.length === 0) {
+        errorBanner.style.display = "none";
+        errorBanner.innerHTML = "";
+        return;
+      }
+      errorBanner.style.display = "block";
+      const listHtml = state.errors.map(e => {
+        const linkHtml = e.url
+          ? ` — <a class="ext-link" href="${escapeHtml(e.url)}" target="_blank" rel="noopener noreferrer">元ページを開く</a>`
+          : "";
+        return `<li><strong>${escapeHtml(e.name || e.shopName || "対象")}</strong>: ${escapeHtml(e.message)}${linkHtml}</li>`;
+      }).join("");
+
+      errorBanner.innerHTML = `
+        <div><strong>取得失敗（${state.errors.length}件）</strong></div>
+        <ul>${listHtml}</ul>
+      `;
+    }
+
+    function render() {
+      renderErrorBanner();
+
+      let filtered = [...state.items];
+
+      if (state.selectedDate !== "ALL") {
+        filtered = filtered.filter(item => {
+          const hit = (item.schedule || []).find(s => s.date === state.selectedDate);
+          return Boolean(hit && (hit.status === "working" || hit.isWorking));
+        });
+      }
+
+      filtered.sort((a, b) => {
+        if (state.sortBy === "shop") {
+          return (a.shopName || "").localeCompare(b.shopName || "", "ja");
+        }
+        if (state.sortBy === "working") {
+          const aWork = getFocusSchedule(a, state.selectedDate).entry?.isWorking ? 1 : 0;
+          const bWork = getFocusSchedule(b, state.selectedDate).entry?.isWorking ? 1 : 0;
+          if (bWork !== aWork) return bWork - aWork;
+          return (b.rank || 3) - (a.rank || 3);
+        }
+        if ((b.rank || 3) !== (a.rank || 3)) {
+          return (b.rank || 3) - (a.rank || 3);
+        }
+        const aWork = getFocusSchedule(a, state.selectedDate).entry?.isWorking ? 1 : 0;
+        const bWork = getFocusSchedule(b, state.selectedDate).entry?.isWorking ? 1 : 0;
+        return bWork - aWork;
+      });
+
+      if (filtered.length === 0) {
+        cardsGrid.innerHTML = `<div class="empty-state">該当する出勤情報はありません。</div>`;
+        return;
+      }
+
+      cardsGrid.innerHTML = filtered.map(item => {
+        const focus = getFocusSchedule(item, state.selectedDate);
+        const focusArea = focus.entry?.area || item.area || "";
+        const isWorking = Boolean(focus.entry && (focus.entry.status === "working" || focus.entry.isWorking));
+        const focusTitle = focus.isSpecificDate ? `${focus.targetMd} の出勤予定` : `本日（${focus.targetMd}）の出勤状況`;
+
+        let focusMainText = "出勤予定なし / 未掲載";
+        if (isWorking) {
+          focusMainText = `${focus.entry.time}${focusArea ? ` ／ ${focusArea}` : ""}`;
+        } else if (focus.entry && focus.entry.status === "undecided") {
+          focusMainText = "未定";
+        } else if (focus.entry && focus.entry.status === "off") {
+          focusMainText = "休み";
+        }
+
+        const newDates = state.newDatesMap[item.id] || [];
+        const scheduleHtml = (item.schedule && item.schedule.length > 0)
+          ? item.schedule.map(s => {
+              const isNew = newDates.includes(s.date);
+              const detailText = (s.status === "working" || s.isWorking) && s.area
+                ? `${s.time} (${s.area})`
+                : s.time;
+              return `
+                <div class="schedule-item ${(s.status === "working" || s.isWorking) ? "is-working" : ""}">
+                  <div class="schedule-left">
+                    <span>${escapeHtml(s.date)}(${escapeHtml(s.dow || "")})</span>
+                    ${isNew ? `<span class="new-badge">NEW!</span>` : ""}
+                  </div>
+                  <span>${escapeHtml(detailText)}</span>
+                </div>
+              `;
+            }).join("")
+          : `<div class="schedule-item"><span>週間スケジュール取得なし</span></div>`;
+
+        const stars = "★".repeat(item.rank || 3) + "☆".repeat(5 - (item.rank || 3));
+        const imgHtml = item.imageUrl
+          ? `<img class="thumb" src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.therapistName)}" loading="lazy" onerror="this.style.display='none'" />`
+          : `<div class="thumb-placeholder">NO PHOTO</div>`;
+
+        const staleHtml = item.isStale
+          ? `<div class="stale-note">最新取得失敗・前回正常データを表示中（最終取得 ${escapeHtml(formatShortTime(item.fetchedAt))}）${item.fetchError ? `<br>${escapeHtml(item.fetchError)}` : ""}</div>`
+          : "";
+
+        return `
+          <article class="card ${item.isStale ? "stale-card" : ""}">
+            <div class="card-top">
+              <span class="shop-badge">${escapeHtml(item.shopName)}</span>
+              ${item.area ? `<span class="area-tag">${escapeHtml(item.area)}</span>` : ""}
+              <span class="rank-stars" title="推し度 ${item.rank || 3}">${stars}</span>
+            </div>
+
+            ${staleHtml}
+
+            <div class="profile-row">
+              ${imgHtml}
+              <div>
+                <h2 class="name-heading">${escapeHtml(item.therapistName)}</h2>
+                <div class="profile-sub">${escapeHtml(item.profileNote || "プロフィール記載なし")}</div>
+              </div>
+            </div>
+
+            <div class="focus-box ${isWorking ? "working" : ""}">
+              <div class="focus-label">${escapeHtml(focusTitle)}</div>
+              <div class="focus-main">${escapeHtml(focusMainText)}</div>
+            </div>
+
+            <div class="schedule-list">
+              ${scheduleHtml}
+            </div>
+
+            <div class="card-footer">
+              <span>取得 ${escapeHtml(formatShortTime(item.fetchedAt))}</span>
+              <a class="ext-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">プロフィールページへ →</a>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    settingsToggleBtn.addEventListener("click", () => {
+      const cfg = loadLocalConfig();
+      apiUrlInput.value = cfg.apiUrl || "";
+      passcodeInput.value = cfg.passcode || "";
+      settingsPanel.classList.toggle("open");
+    });
+
+    saveConfigBtn.addEventListener("click", () => {
+      saveLocalConfig(apiUrlInput.value, passcodeInput.value);
+      settingsPanel.classList.remove("open");
+      fetchFromServer(true);
+    });
+
+    clearConfigBtn.addEventListener("click", () => {
+      clearLocalConfig();
+      apiUrlInput.value = "";
+      passcodeInput.value = "";
+      state.items = [];
+      state.errors = [];
+      render();
+      statusText.textContent = "保存情報を解除しました";
+    });
+
+    refreshBtn.addEventListener("click", () => fetchFromServer(true));
+    sortSelect.addEventListener("change", (e) => {
+      state.sortBy = e.target.value;
+      render();
+    });
+    stealthBtn.addEventListener("click", () => {
+      state.stealth = !state.stealth;
+      document.body.classList.toggle("stealth-mode", state.stealth);
+      stealthBtn.textContent = state.stealth ? "ステルス: ON" : "ステルス: OFF";
+      stealthBtn.classList.toggle("active-toggle", state.stealth);
+    });
+
+    buildDateChips();
+    fetchFromServer(false);
+  </script>
+</body>
+</html>
