@@ -193,6 +193,31 @@
       margin: 4px 0;
     }
 
+    .shop-section {
+      margin-bottom: 22px;
+    }
+
+    .shop-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 6px 12px;
+      background: var(--surface);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .shop-group-count {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
     .cards-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -407,10 +432,14 @@
       </div>
       <div class="controls-row">
         <button id="refreshBtn" class="primary" type="button">更新</button>
+        <select id="shopFilterSelect" aria-label="店舗絞り込み">
+          <option value="ALL">店舗: すべて</option>
+        </select>
         <select id="sortSelect" aria-label="並び替え">
           <option value="rank">並び替え: 推し度順</option>
           <option value="working">並び替え: 出勤あり優先</option>
-          <option value="shop">並び替え: 店舗名順</option>
+          <option value="shop_rank">並び替え: お店ごと（推し度順）</option>
+          <option value="shop_working">並び替え: お店ごと（出勤優先）</option>
         </select>
         <button id="stealthBtn" type="button">ステルス: OFF</button>
         <button id="settingsToggleBtn" type="button">接続設定</button>
@@ -435,7 +464,7 @@
 
   <main class="container">
     <div id="errorBanner" class="error-banner" style="display:none;"></div>
-    <div id="cardsGrid" class="cards-grid"></div>
+    <div id="cardsGrid"></div>
   </main>
 
   <script>
@@ -449,7 +478,8 @@
       lastSuccessAt: null,
       fromCache: false,
       selectedDate: "ALL",
-      sortBy: "rank",
+      selectedShop: "ALL",
+      sortBy: "shop_rank",
       stealth: false,
       newDatesMap: {}
     };
@@ -459,6 +489,7 @@
     const errorBanner = document.getElementById("errorBanner");
     const statusText = document.getElementById("statusText");
     const refreshBtn = document.getElementById("refreshBtn");
+    const shopFilterSelect = document.getElementById("shopFilterSelect");
     const sortSelect = document.getElementById("sortSelect");
     const stealthBtn = document.getElementById("stealthBtn");
     const settingsToggleBtn = document.getElementById("settingsToggleBtn");
@@ -467,6 +498,8 @@
     const passcodeInput = document.getElementById("passcodeInput");
     const saveConfigBtn = document.getElementById("saveConfigBtn");
     const clearConfigBtn = document.getElementById("clearConfigBtn");
+
+    sortSelect.value = state.sortBy;
 
     function loadLocalConfig() {
       try {
@@ -536,6 +569,19 @@
       });
     }
 
+    function syncShopOptions(items) {
+      const shops = Array.from(new Set((items || []).map(it => it.shopName).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b, "ja"));
+
+      if (state.selectedShop !== "ALL" && !shops.includes(state.selectedShop)) {
+        state.selectedShop = "ALL";
+      }
+
+      shopFilterSelect.innerHTML = `<option value="ALL">店舗: すべて</option>` +
+        shops.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      shopFilterSelect.value = state.selectedShop;
+    }
+
     function computeNewDates(newItems) {
       let prevMap = {};
       try {
@@ -600,6 +646,7 @@
         state.lastSuccessAt = data.lastSuccessAt || null;
         state.fromCache = Boolean(data.fromCache);
         state.newDatesMap = computeNewDates(state.items);
+        syncShopOptions(state.items);
 
         statusText.textContent =
           `実行 ${formatShortTime(state.updatedAt)} / 最終正常取得 ${formatShortTime(state.lastSuccessAt)}` +
@@ -624,6 +671,20 @@
       };
     }
 
+    function compareWithinShop(a, b, mode) {
+      const aWork = getFocusSchedule(a, state.selectedDate).entry?.isWorking ? 1 : 0;
+      const bWork = getFocusSchedule(b, state.selectedDate).entry?.isWorking ? 1 : 0;
+
+      if (mode === "working") {
+        if (bWork !== aWork) return bWork - aWork;
+        if ((b.rank || 3) !== (a.rank || 3)) return (b.rank || 3) - (a.rank || 3);
+      } else {
+        if ((b.rank || 3) !== (a.rank || 3)) return (b.rank || 3) - (a.rank || 3);
+        if (bWork !== aWork) return bWork - aWork;
+      }
+      return (a.therapistName || "").localeCompare(b.therapistName || "", "ja");
+    }
+
     function renderErrorBanner() {
       if (!state.errors || state.errors.length === 0) {
         errorBanner.style.display = "none";
@@ -644,10 +705,92 @@
       `;
     }
 
+    function renderCardHtml(item) {
+      const focus = getFocusSchedule(item, state.selectedDate);
+      const focusArea = focus.entry?.area || item.area || "";
+      const isWorking = Boolean(focus.entry && (focus.entry.status === "working" || focus.entry.isWorking));
+      const focusTitle = focus.isSpecificDate ? `${focus.targetMd} の出勤予定` : `本日（${focus.targetMd}）の出勤状況`;
+
+      let focusMainText = "出勤予定なし / 未掲載";
+      if (isWorking) {
+        focusMainText = `${focus.entry.time}${focusArea ? ` ／ ${focusArea}` : ""}`;
+      } else if (focus.entry && focus.entry.status === "undecided") {
+        focusMainText = "未定";
+      } else if (focus.entry && focus.entry.status === "off") {
+        focusMainText = "休み";
+      }
+
+      const newDates = state.newDatesMap[item.id] || [];
+      const scheduleHtml = (item.schedule && item.schedule.length > 0)
+        ? item.schedule.map(s => {
+            const isNew = newDates.includes(s.date);
+            const detailText = (s.status === "working" || s.isWorking) && s.area
+              ? `${s.time} (${s.area})`
+              : s.time;
+            return `
+              <div class="schedule-item ${(s.status === "working" || s.isWorking) ? "is-working" : ""}">
+                <div class="schedule-left">
+                  <span>${escapeHtml(s.date)}(${escapeHtml(s.dow || "")})</span>
+                  ${isNew ? `<span class="new-badge">NEW!</span>` : ""}
+                </div>
+                <span>${escapeHtml(detailText)}</span>
+              </div>
+            `;
+          }).join("")
+        : `<div class="schedule-item"><span>週間スケジュール取得なし</span></div>`;
+
+      const stars = "★".repeat(item.rank || 3) + "☆".repeat(5 - (item.rank || 3));
+      const imgHtml = item.imageUrl
+        ? `<img class="thumb" src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.therapistName)}" loading="lazy" onerror="this.style.display='none'" />`
+        : `<div class="thumb-placeholder">NO PHOTO</div>`;
+
+      const staleHtml = item.isStale
+        ? `<div class="stale-note">最新取得失敗・前回正常データを表示中（最終取得 ${escapeHtml(formatShortTime(item.fetchedAt))}）${item.fetchError ? `<br>${escapeHtml(item.fetchError)}` : ""}</div>`
+        : "";
+
+      return `
+        <article class="card ${item.isStale ? "stale-card" : ""}">
+          <div class="card-top">
+            <span class="shop-badge">${escapeHtml(item.shopName)}</span>
+            ${item.area ? `<span class="area-tag">${escapeHtml(item.area)}</span>` : ""}
+            <span class="rank-stars" title="推し度 ${item.rank || 3}">${stars}</span>
+          </div>
+
+          ${staleHtml}
+
+          <div class="profile-row">
+            ${imgHtml}
+            <div>
+              <h2 class="name-heading">${escapeHtml(item.therapistName)}</h2>
+              <div class="profile-sub">${escapeHtml(item.profileNote || "プロフィール記載なし")}</div>
+            </div>
+          </div>
+
+          <div class="focus-box ${isWorking ? "working" : ""}">
+            <div class="focus-label">${escapeHtml(focusTitle)}</div>
+            <div class="focus-main">${escapeHtml(focusMainText)}</div>
+          </div>
+
+          <div class="schedule-list">
+            ${scheduleHtml}
+          </div>
+
+          <div class="card-footer">
+            <span>取得 ${escapeHtml(formatShortTime(item.fetchedAt))}</span>
+            <a class="ext-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">プロフィールページへ →</a>
+          </div>
+        </article>
+      `;
+    }
+
     function render() {
       renderErrorBanner();
 
       let filtered = [...state.items];
+
+      if (state.selectedShop !== "ALL") {
+        filtered = filtered.filter(item => item.shopName === state.selectedShop);
+      }
 
       if (state.selectedDate !== "ALL") {
         filtered = filtered.filter(item => {
@@ -656,106 +799,42 @@
         });
       }
 
-      filtered.sort((a, b) => {
-        if (state.sortBy === "shop") {
-          return (a.shopName || "").localeCompare(b.shopName || "", "ja");
-        }
-        if (state.sortBy === "working") {
-          const aWork = getFocusSchedule(a, state.selectedDate).entry?.isWorking ? 1 : 0;
-          const bWork = getFocusSchedule(b, state.selectedDate).entry?.isWorking ? 1 : 0;
-          if (bWork !== aWork) return bWork - aWork;
-          return (b.rank || 3) - (a.rank || 3);
-        }
-        if ((b.rank || 3) !== (a.rank || 3)) {
-          return (b.rank || 3) - (a.rank || 3);
-        }
-        const aWork = getFocusSchedule(a, state.selectedDate).entry?.isWorking ? 1 : 0;
-        const bWork = getFocusSchedule(b, state.selectedDate).entry?.isWorking ? 1 : 0;
-        return bWork - aWork;
-      });
-
       if (filtered.length === 0) {
         cardsGrid.innerHTML = `<div class="empty-state">該当する出勤情報はありません。</div>`;
         return;
       }
 
-      cardsGrid.innerHTML = filtered.map(item => {
-        const focus = getFocusSchedule(item, state.selectedDate);
-        const focusArea = focus.entry?.area || item.area || "";
-        const isWorking = Boolean(focus.entry && (focus.entry.status === "working" || focus.entry.isWorking));
-        const focusTitle = focus.isSpecificDate ? `${focus.targetMd} の出勤予定` : `本日（${focus.targetMd}）の出勤状況`;
+      const isGroupedByShop = state.sortBy === "shop_rank" || state.sortBy === "shop_working";
 
-        let focusMainText = "出勤予定なし / 未掲載";
-        if (isWorking) {
-          focusMainText = `${focus.entry.time}${focusArea ? ` ／ ${focusArea}` : ""}`;
-        } else if (focus.entry && focus.entry.status === "undecided") {
-          focusMainText = "未定";
-        } else if (focus.entry && focus.entry.status === "off") {
-          focusMainText = "休み";
-        }
+      if (isGroupedByShop) {
+        const innerMode = state.sortBy === "shop_working" ? "working" : "rank";
+        const groups = {};
+        filtered.forEach(item => {
+          const shop = item.shopName || "店舗未設定";
+          if (!groups[shop]) groups[shop] = [];
+          groups[shop].push(item);
+        });
 
-        const newDates = state.newDatesMap[item.id] || [];
-        const scheduleHtml = (item.schedule && item.schedule.length > 0)
-          ? item.schedule.map(s => {
-              const isNew = newDates.includes(s.date);
-              const detailText = (s.status === "working" || s.isWorking) && s.area
-                ? `${s.time} (${s.area})`
-                : s.time;
-              return `
-                <div class="schedule-item ${(s.status === "working" || s.isWorking) ? "is-working" : ""}">
-                  <div class="schedule-left">
-                    <span>${escapeHtml(s.date)}(${escapeHtml(s.dow || "")})</span>
-                    ${isNew ? `<span class="new-badge">NEW!</span>` : ""}
-                  </div>
-                  <span>${escapeHtml(detailText)}</span>
-                </div>
-              `;
-            }).join("")
-          : `<div class="schedule-item"><span>週間スケジュール取得なし</span></div>`;
-
-        const stars = "★".repeat(item.rank || 3) + "☆".repeat(5 - (item.rank || 3));
-        const imgHtml = item.imageUrl
-          ? `<img class="thumb" src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.therapistName)}" loading="lazy" onerror="this.style.display='none'" />`
-          : `<div class="thumb-placeholder">NO PHOTO</div>`;
-
-        const staleHtml = item.isStale
-          ? `<div class="stale-note">最新取得失敗・前回正常データを表示中（最終取得 ${escapeHtml(formatShortTime(item.fetchedAt))}）${item.fetchError ? `<br>${escapeHtml(item.fetchError)}` : ""}</div>`
-          : "";
-
-        return `
-          <article class="card ${item.isStale ? "stale-card" : ""}">
-            <div class="card-top">
-              <span class="shop-badge">${escapeHtml(item.shopName)}</span>
-              ${item.area ? `<span class="area-tag">${escapeHtml(item.area)}</span>` : ""}
-              <span class="rank-stars" title="推し度 ${item.rank || 3}">${stars}</span>
-            </div>
-
-            ${staleHtml}
-
-            <div class="profile-row">
-              ${imgHtml}
-              <div>
-                <h2 class="name-heading">${escapeHtml(item.therapistName)}</h2>
-                <div class="profile-sub">${escapeHtml(item.profileNote || "プロフィール記載なし")}</div>
+        const sortedShopNames = Object.keys(groups).sort((a, b) => a.localeCompare(b, "ja"));
+        cardsGrid.innerHTML = sortedShopNames.map(shop => {
+          const members = groups[shop].sort((a, b) => compareWithinShop(a, b, innerMode));
+          return `
+            <section class="shop-section">
+              <div class="shop-group-header">
+                <span>${escapeHtml(shop)}</span>
+                <span class="shop-group-count">${members.length}名</span>
               </div>
-            </div>
+              <div class="cards-grid">
+                ${members.map(renderCardHtml).join("")}
+              </div>
+            </section>
+          `;
+        }).join("");
+        return;
+      }
 
-            <div class="focus-box ${isWorking ? "working" : ""}">
-              <div class="focus-label">${escapeHtml(focusTitle)}</div>
-              <div class="focus-main">${escapeHtml(focusMainText)}</div>
-            </div>
-
-            <div class="schedule-list">
-              ${scheduleHtml}
-            </div>
-
-            <div class="card-footer">
-              <span>取得 ${escapeHtml(formatShortTime(item.fetchedAt))}</span>
-              <a class="ext-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">プロフィールページへ →</a>
-            </div>
-          </article>
-        `;
-      }).join("");
+      filtered.sort((a, b) => compareWithinShop(a, b, state.sortBy));
+      cardsGrid.innerHTML = `<div class="cards-grid">${filtered.map(renderCardHtml).join("")}</div>`;
     }
 
     function escapeHtml(str) {
@@ -786,11 +865,16 @@
       passcodeInput.value = "";
       state.items = [];
       state.errors = [];
+      syncShopOptions([]);
       render();
       statusText.textContent = "保存情報を解除しました";
     });
 
     refreshBtn.addEventListener("click", () => fetchFromServer(true));
+    shopFilterSelect.addEventListener("change", (e) => {
+      state.selectedShop = e.target.value;
+      render();
+    });
     sortSelect.addEventListener("change", (e) => {
       state.sortBy = e.target.value;
       render();
